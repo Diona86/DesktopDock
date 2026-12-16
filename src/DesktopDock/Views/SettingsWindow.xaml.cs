@@ -15,12 +15,13 @@ public partial class SettingsWindow : Window
     private readonly Func<IReadOnlyList<DockMonitor>> monitors;
     private readonly Func<DockBehaviorOptions, string?> saveBehavior;
     private readonly Action? openThemeEditor;
+    private readonly DockIconService icons;
     private bool dockVisible;
 
     public SettingsWindow(DockSession session, bool dockVisible, Action<bool> setDockVisible,
         Action<DockItem> editItem, Action<DockItem> replaceIcon,
         Func<IReadOnlyList<DockMonitor>>? monitors = null, Func<DockBehaviorOptions, string?>? saveBehavior = null,
-        Action? openThemeEditor = null)
+        Action? openThemeEditor = null, DockIconService? icons = null)
     {
         this.session = session;
         this.setDockVisible = setDockVisible;
@@ -29,6 +30,7 @@ public partial class SettingsWindow : Window
         this.monitors = monitors ?? (() => Array.Empty<DockMonitor>());
         this.saveBehavior = saveBehavior ?? SaveBehaviorToSession;
         this.openThemeEditor = openThemeEditor;
+        this.icons = icons ?? new DockIconService();
         InitializeComponent();
         InstalledVersionText.Text = $"当前版本 {DockDiagnostics.Version}";
         ThemeEditorButton.Visibility = openThemeEditor == null ? Visibility.Collapsed : Visibility.Visible;
@@ -212,6 +214,18 @@ public partial class SettingsWindow : Window
         button.ContextMenu.IsOpen = true;
     }
 
+    private void AddInstalledApplications(object sender, RoutedEventArgs e)
+    {
+        var dialog = new InstalledAppsWindow(icons, session.Items.Select(item => item.Target)) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            AddTargets(dialog.SelectedApps, app => session.AddApplication(app.Target, app.Name));
+            return;
+        }
+        if (dialog.BrowseFilesRequested)
+            AddApplications(sender, e);
+    }
+
     private void AddApplications(object sender, RoutedEventArgs e) => SelectFiles(
         "添加应用", "应用程序和快捷方式|*.exe;*.lnk", path => session.AddApplication(path));
 
@@ -254,15 +268,15 @@ public partial class SettingsWindow : Window
 
     private void AddUrl(object sender, RoutedEventArgs e) => DockDialogs.Edit(this, session, null);
 
-    private void AddTargets(IEnumerable<string> paths, Func<string, DockItem> addItem)
+    private void AddTargets<T>(IEnumerable<T> targets, Func<T, DockItem> addItem)
     {
         int count = 0;
         var errors = new List<string>();
-        foreach (string path in paths)
+        foreach (T target in targets)
         {
             try
             {
-                DockItem item = addItem(path);
+                DockItem item = addItem(target);
                 count++;
                 SelectAddedItem(item);
             }

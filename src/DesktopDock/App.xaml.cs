@@ -161,7 +161,7 @@ public partial class App : Application
             DisplayDock instance = activeDock!;
             settings = new SettingsWindow(instance.Profile, instance.RequestedVisible, instance.Runtime.SetVisible,
                 item => EditItemFor(instance, item), item => ReplaceIconFor(instance, item),
-                interaction!.ReadMonitors, SaveBehavior, ShowThemeEditor)
+                interaction!.ReadMonitors, SaveBehavior, ShowThemeEditor, sharedIcons)
             {
                 ShowActivated = !validationMode
             };

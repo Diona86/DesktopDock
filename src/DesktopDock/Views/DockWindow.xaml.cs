@@ -279,7 +279,7 @@ public partial class DockWindow : Window
         menu.Items.Add(CreateMenuItem("编辑", () => editItem(item)));
         menu.Items.Add(CreateMenuItem("替换图标", () => replaceIcon(item)));
         MenuItem location = CreateMenuItem("打开所在位置", () => DockTargetLauncher.ShowInFolder(item));
-        location.IsEnabled = item.Kind != DockItemKind.Url;
+        location.IsEnabled = DockTargets.HasLocalPath(item);
         menu.Items.Add(location);
         menu.Items.Add(new Separator());
         menu.Items.Add(CreateMenuItem("从 Dock 移除", () => session.RemoveItem(item.Id)));

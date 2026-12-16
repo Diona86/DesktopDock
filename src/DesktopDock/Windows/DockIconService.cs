@@ -24,6 +24,9 @@ public sealed class DockIconService
     internal Task<ImageSource> GetAsync(DockGroup group, int pixelSize, CancellationToken cancellationToken = default)
         => GetAsync(DockItemKind.Folder, null, group.CustomIconPath, pixelSize, cancellationToken);
 
+    internal Task<ImageSource> GetTargetAsync(DockItemKind kind, string target, int pixelSize, CancellationToken cancellationToken = default)
+        => GetAsync(kind, target, null, pixelSize, cancellationToken);
+
     private async Task<ImageSource> GetAsync(DockItemKind kind, string? target, string? customIconPath, int pixelSize, CancellationToken cancellationToken)
     {
         int size = Math.Clamp(pixelSize, 16, MaxIconSize);
@@ -67,7 +70,7 @@ public sealed class DockIconService
 
     private static FileStamp ReadStamp(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(path) || DockTargets.IsShellApp(path))
             return default;
 
         try

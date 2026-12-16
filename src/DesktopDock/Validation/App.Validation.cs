@@ -10,6 +10,8 @@ namespace DesktopDock;
 
 public partial class App
 {
+    private InstalledAppsWindow? installedAppsPicker;
+
     private static readonly JsonSerializerOptions McpJson = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -24,6 +26,8 @@ public partial class App
             """{"type":"object","properties":{"targets":{"type":"array","items":{"type":"string"},"minItems":1},"input":{"enum":["picker","application","drop"]}},"required":["targets"],"additionalProperties":false}"""),
         new("dock_add_explorer", "Add the Windows File Explorer entry through the same action as the application menu.",
             """{"type":"object","additionalProperties":false}"""),
+        new("dock_installed_apps", "Discover Windows installed applications and optionally open or close the installed apps picker.",
+            """{"type":"object","properties":{"query":{"type":"string"},"category":{"enum":["all","desktop","packaged"]},"openPicker":{"type":"boolean"}},"additionalProperties":false}"""),
         new("dock_edit", "Edit a Dock reference and optionally replace or clear its display icon.",
             """{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"target":{"type":"string"},"name":{"type":"string"},"iconPath":{"type":["string","null"]}},"required":["id","target","name"],"additionalProperties":false}"""),
         new("dock_remove", "Remove one Dock reference from the test profile.",
@@ -47,7 +51,7 @@ public partial class App
         new("dock_tooltip", "Open or close the real WPF tooltip for a test Dock item.",
             """{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"open":{"type":"boolean"}},"required":["id","open"],"additionalProperties":false}"""),
         new("dock_capture", "Render the selected app window's own visual tree as a PNG.",
-            """{"type":"object","properties":{"window":{"enum":["dock","settings","group","themeEditor","hotZoneMap","desktopManager"]}},"required":["window"],"additionalProperties":false}"""),
+            """{"type":"object","properties":{"window":{"enum":["dock","settings","installedApps","group","themeEditor","hotZoneMap","desktopManager"]}},"required":["window"],"additionalProperties":false}"""),
         new("dock_p6_diagnostics", "Export the actual diagnostics report inside the isolated test profile.",
             """{"type":"object","additionalProperties":false}"""),
         .. P2Tools(),
@@ -124,6 +128,8 @@ public partial class App
             case "dock_add_explorer":
                 testSession.AddFileExplorer();
                 return McpReply(ReadTestState());
+            case "dock_installed_apps":
+                return McpReply(InspectInstalledApps(args));
             case "dock_edit":
                 DockItem selected = ReadTestItem(args);
                 testSession.UpdateItem(selected.Id, Argument<string>(args, "target"), Argument<string>(args, "name"),
@@ -184,6 +190,7 @@ public partial class App
                 {
                     "dock" => testDock,
                     "settings" => settings,
+                    "installedApps" => installedAppsPicker,
                     "group" => testDock.CurrentGroupPanel,
                     "themeEditor" => themeEditor,
                     "hotZoneMap" => zoneMap,
@@ -198,6 +205,61 @@ public partial class App
                 return name.StartsWith("dock_p3_", StringComparison.Ordinal) ? InvokeP3Mcp(name, args) : InvokeP2Mcp(name, args);
         }
         return McpReply(ReadTestState());
+    }
+
+    private object InspectInstalledApps(JsonElement args)
+    {
+        string query = Optional(args, "query", string.Empty).Trim();
+        string category = Optional(args, "category", "all");
+        IReadOnlyList<InstalledApp> all = InstalledAppsService.Discover();
+        InstalledApp[] matched = all.Where(app =>
+        {
+            if (category == "desktop" && app.IsPackaged)
+                return false;
+            if (category == "packaged" && !app.IsPackaged)
+                return false;
+            if (query.Length == 0)
+                return true;
+            return app.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                   app.Detail.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                   app.Target.Contains(query, StringComparison.OrdinalIgnoreCase);
+        }).ToArray();
+
+        if (args.TryGetProperty("openPicker", out JsonElement openValue))
+        {
+            if (openValue.GetBoolean())
+            {
+                installedAppsPicker?.Close();
+                installedAppsPicker = new InstalledAppsWindow(sharedIcons, session!.Items.Select(item => item.Target), all)
+                {
+                    ShowActivated = false
+                };
+                installedAppsPicker.Closed += (_, _) => installedAppsPicker = null;
+                installedAppsPicker.Show();
+                installedAppsPicker.ApplyTestFilter(query, category);
+            }
+            else
+            {
+                installedAppsPicker?.Close();
+            }
+        }
+
+        return new
+        {
+            total = all.Count,
+            desktopCount = all.Count(app => !app.IsPackaged),
+            packagedCount = all.Count(app => app.IsPackaged),
+            matchedCount = matched.Length,
+            pickerVisible = installedAppsPicker?.IsVisible == true,
+            apps = matched.Take(50).Select(app => new
+            {
+                name = app.Name,
+                target = app.Target,
+                source = app.SourceLabel,
+                detail = app.Detail,
+                packaged = app.IsPackaged
+            }).ToArray()
+        };
     }
 
     private object ReadTestState() => new

@@ -7,6 +7,18 @@ public static class DockTargetLauncher
 {
     public static void Open(DockItem item)
     {
+        if (item.Kind == DockItemKind.Application && DockTargets.IsShellApp(item.Target))
+        {
+            string shellApp = DockTargets.NormalizeShellApp(item.Target);
+            if (!InstalledAppsService.Exists(shellApp))
+                throw new FileNotFoundException("该应用已不可用或已卸载。请编辑或移除此项目。", shellApp);
+
+            var shellStart = new ProcessStartInfo(DockTargets.FileExplorerExecutable);
+            shellStart.ArgumentList.Add(shellApp);
+            Start(shellStart, "Windows 无法打开所选应用。");
+            return;
+        }
+
         string target = item.Kind == DockItemKind.Url
             ? DockTargets.ParseUrl(item.Target).AbsoluteUri
             : DockTargets.ExistingPath(item);
@@ -22,6 +34,8 @@ public static class DockTargetLauncher
     {
         if (item.Kind == DockItemKind.Url)
             throw new ArgumentException("网址没有本地文件位置。");
+        if (DockTargets.IsShellApp(item.Target))
+            throw new ArgumentException("该应用没有本地文件位置。");
 
         string target = Path.TrimEndingDirectorySeparator(DockTargets.ExistingPath(item));
         if (Path.GetDirectoryName(target) is null)

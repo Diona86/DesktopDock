@@ -2,12 +2,46 @@ namespace DesktopDock;
 
 internal static class DockTargets
 {
+    internal const string AppsFolderPrefix = "shell:AppsFolder\\";
+    internal static Func<string, bool>? ShellAppExists { get; set; }
+    internal static Func<string, string?>? ShellAppDisplayName { get; set; }
+
     internal static string FileExplorerExecutable =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+    internal static bool IsShellApp(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target) || target.Any(char.IsControl))
+            return false;
+
+        string value = target.Trim();
+        return value.StartsWith(AppsFolderPrefix, StringComparison.OrdinalIgnoreCase) &&
+            value.Length > AppsFolderPrefix.Length &&
+            !string.IsNullOrWhiteSpace(value[AppsFolderPrefix.Length..]);
+    }
+
+    internal static string NormalizeShellApp(string target)
+    {
+        if (!IsShellApp(target))
+            throw new ArgumentException("请输入有效的 Windows 应用标识。");
+
+        string value = target.Trim();
+        return AppsFolderPrefix + value[AppsFolderPrefix.Length..].Trim();
+    }
+
+    internal static bool HasLocalPath(DockItem item) =>
+        item.Kind != DockItemKind.Url && !IsShellApp(item.Target);
 
     internal static (DockItemKind Kind, string Target) Resolve(string target)
     {
         string value = TargetText(target);
+        if (IsShellApp(value))
+        {
+            string shellApp = NormalizeShellApp(value);
+            if (ShellAppExists is { } exists && !exists(shellApp))
+                throw new FileNotFoundException("找不到所选应用，请确认该应用已安装。", shellApp);
+            return (DockItemKind.Application, shellApp);
+        }
         if (!Path.IsPathFullyQualified(value))
             return (DockItemKind.Url, ParseUrl(value).AbsoluteUri);
 
@@ -61,6 +95,8 @@ internal static class DockTargets
 
         if (item.Kind == DockItemKind.Url)
             ParseUrl(item.Target);
+        else if (item.Kind == DockItemKind.Application && IsShellApp(item.Target))
+            NormalizeShellApp(item.Target);
         else
         {
             string path = TargetPath(item.Target);
@@ -84,6 +120,11 @@ internal static class DockTargets
     {
         if (kind == DockItemKind.Url)
             return ParseUrl(target).Host;
+        if (kind == DockItemKind.Application && IsShellApp(target))
+        {
+            string shellApp = NormalizeShellApp(target);
+            return ShellAppDisplayName?.Invoke(shellApp) ?? shellApp[AppsFolderPrefix.Length..];
+        }
 
         string path = Path.TrimEndingDirectorySeparator(target);
         string name = Path.GetFileName(path);

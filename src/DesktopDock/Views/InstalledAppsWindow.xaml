@@ -1,0 +1,148 @@
+<Window x:Class="DesktopDock.InstalledAppsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="选择已安装应用" Width="680" Height="560" MinWidth="540" MinHeight="420"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="SettingsStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="AppRowContainer" TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="RowSurface" Background="Transparent" BorderBrush="#FFF0F1EC" BorderThickness="0,0,0,1"
+                                    Padding="12,9" SnapsToDevicePixels="True">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="RowSurface" Property="Background" Value="#FFF6F7F4" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                    <Setter TargetName="RowSurface" Property="Background" Value="#FFEAF1EC" />
+                                </DataTrigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="RowSurface" Property="BorderBrush" Value="#FF408977" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border Background="{StaticResource Canvas}" Padding="22,20,22,18">
+    <Grid TextElement.Foreground="{StaticResource Ink}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0">
+                <TextBox x:Name="SearchInput" AutomationProperties.Name="搜索已安装应用"
+                         TextChanged="FilterChanged" />
+                <TextBlock x:Name="SearchPlaceholder" Text="搜索已安装应用名称或路径…"
+                           Foreground="{StaticResource Muted}" FontSize="13" Margin="10,0,10,0"
+                           VerticalAlignment="Center" IsHitTestVisible="False" />
+            </Grid>
+
+            <ComboBox Grid.Column="1" x:Name="CategoryInput" AutomationProperties.Name="应用筛选"
+                      Width="144" Height="34" Margin="8,0,0,0" VerticalContentAlignment="Center"
+                      SelectionChanged="FilterChanged">
+                <ComboBoxItem Content="全部应用" IsSelected="True" />
+                <ComboBoxItem Content="桌面应用" />
+                <ComboBoxItem Content="商店与系统应用" />
+            </ComboBox>
+
+            <Button Grid.Column="2" x:Name="RefreshButton" Content="刷新" Click="RefreshApps" Margin="8,0,0,0" />
+        </Grid>
+
+        <TextBlock Grid.Row="1" x:Name="SummaryText" Style="{StaticResource FieldHint}"
+                   Margin="2,10,2,10" Text="正在扫描系统已安装应用…"
+                   AutomationProperties.LiveSetting="Polite" />
+
+        <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="5">
+            <Grid>
+                <ListBox x:Name="AppList" AutomationProperties.Name="已安装应用列表"
+                         BorderThickness="0" Background="Transparent" Padding="0"
+                         SelectionMode="Single" ItemContainerStyle="{StaticResource AppRowContainer}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         PreviewKeyDown="AppListKeyDown">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Background="Transparent" Loaded="RowLoaded" DataContextChanged="RowDataContextChanged"
+                                  MouseLeftButtonDown="RowClicked">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          VerticalAlignment="Center" Margin="0,0,10,0"
+                                          Click="CheckBoxClicked"
+                                          AutomationProperties.Name="{Binding Name}" />
+
+                                <Border Grid.Column="1" Width="30" Height="30" Margin="0,0,12,0"
+                                        CornerRadius="6" Padding="{Binding IconPadding}"
+                                        Background="{Binding IconBackdrop}" VerticalAlignment="Center">
+                                    <Image VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality"
+                                           Source="{Binding Icon}" />
+                                </Border>
+
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <DockPanel LastChildFill="True">
+                                        <Border DockPanel.Dock="Right" Margin="8,0,0,0" Padding="6,1" CornerRadius="3"
+                                                Background="{StaticResource Sidebar}" VerticalAlignment="Center"
+                                                Visibility="{Binding AddedBadgeVisibility}">
+                                            <TextBlock Text="已在 Dock" FontSize="11" Foreground="{StaticResource Muted}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium"
+                                                   Foreground="{StaticResource Ink}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Subtitle}" ToolTip="{Binding Detail}"
+                                               FontSize="12" Foreground="{StaticResource Muted}"
+                                               Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <TextBlock x:Name="EmptyStateText" Text="正在扫描系统已安装应用…"
+                           Style="{StaticResource FieldHint}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Margin="20" IsHitTestVisible="False" />
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="3" LastChildFill="False" Margin="0,14,0,0">
+            <Button DockPanel.Dock="Left" Content="选择程序文件…" Click="BrowseFiles" />
+            <Button DockPanel.Dock="Right" x:Name="AddButton" Content="添加所选"
+                    Style="{StaticResource PrimaryButton}" IsDefault="True" IsEnabled="False"
+                    Click="ConfirmSelection" />
+            <Button DockPanel.Dock="Right" Content="取消" IsCancel="True" Margin="0,0,8,0" />
+        </DockPanel>
+    </Grid>
+    </Border>
+</Window>
